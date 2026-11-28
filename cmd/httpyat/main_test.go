@@ -8,123 +8,92 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/nnutter/httpYat/internal/tui"
 )
 
 func TestExecuteVersion(t *testing.T) {
 	var out bytes.Buffer
 	code := execute([]string{"--version"}, &out, ioDiscard(), func(tui.Model) error { return nil })
-	if code != 0 {
-		t.Fatalf("code = %d", code)
-	}
-	if !strings.Contains(out.String(), version) {
-		t.Fatalf("out = %q", out.String())
-	}
+	require.Equal(t, 0, code)
+	require.Contains(t, out.String(), version)
 }
 
 func TestExecuteUsage(t *testing.T) {
 	var errBuf bytes.Buffer
 	code := execute([]string{"a.http", "b.http"}, ioDiscard(), &errBuf, func(tui.Model) error { return nil })
-	if code != 1 {
-		t.Fatalf("code = %d", code)
-	}
-	if !strings.Contains(strings.ToLower(errBuf.String()), "accepts at most 1 arg") {
-		t.Fatalf("err = %q", errBuf.String())
-	}
+	require.Equal(t, 1, code)
+	require.Contains(t, strings.ToLower(errBuf.String()), "accepts at most 1 arg")
 }
 
 func TestExecuteDefaultsToCurrentDirectory(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("api.http", []byte("GET https://example.com/ping\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile("api.http", []byte("GET https://example.com/ping\n"), 0o600))
 	var started bool
 	code := execute([]string{}, ioDiscard(), ioDiscard(), func(tui.Model) error {
 		started = true
 		return nil
 	})
-	if code != 0 || !started {
-		t.Fatalf("code=%d started=%v", code, started)
-	}
+	require.Equal(t, 0, code)
+	require.True(t, started)
 }
 
 func TestExecuteMissingFile(t *testing.T) {
 	var errBuf bytes.Buffer
 	code := execute([]string{filepath.Join(t.TempDir(), "nope.http")}, ioDiscard(), &errBuf, func(tui.Model) error { return nil })
-	if code != 1 {
-		t.Fatalf("code = %d", code)
-	}
+	require.Equal(t, 1, code)
 }
 
 func TestExecuteParsesAndStarts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "api.http")
-	if err := os.WriteFile(path, []byte("GET https://example.com/ping\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte("GET https://example.com/ping\n"), 0o600))
 	var started bool
 	code := execute([]string{"--timeout", "1s", path}, ioDiscard(), ioDiscard(), func(m tui.Model) error {
 		started = true
 		return nil
 	})
-	if code != 0 || !started {
-		t.Fatalf("code=%d started=%v", code, started)
-	}
+	require.Equal(t, 0, code)
+	require.True(t, started)
 }
 
 func TestExecuteOpensDirectory(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"a.http", "b.rest"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("GET https://example.com/x\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("GET https://example.com/x\n"), 0o600))
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ignore.txt"), []byte("nope"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ignore.txt"), []byte("nope"), 0o600))
 	var started bool
 	code := execute([]string{dir}, ioDiscard(), ioDiscard(), func(tui.Model) error {
 		started = true
 		return nil
 	})
-	if code != 0 || !started {
-		t.Fatalf("code=%d started=%v", code, started)
-	}
+	require.Equal(t, 0, code)
+	require.True(t, started)
 }
 
 func TestExecuteEmptyDirectory(t *testing.T) {
 	var errBuf bytes.Buffer
 	code := execute([]string{t.TempDir()}, ioDiscard(), &errBuf, func(tui.Model) error { return nil })
-	if code != 1 {
-		t.Fatalf("code = %d", code)
-	}
+	require.Equal(t, 1, code)
 }
 
 func TestExecuteStartError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "api.http")
-	if err := os.WriteFile(path, []byte("GET https://example.com\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte("GET https://example.com\n"), 0o600))
 	var errBuf bytes.Buffer
 	code := execute([]string{path}, ioDiscard(), &errBuf, func(tui.Model) error {
 		return errors.New("boom")
 	})
-	if code != 1 {
-		t.Fatalf("code = %d", code)
-	}
-	if !strings.Contains(strings.ToLower(errBuf.String()), "boom") {
-		t.Fatalf("err = %q", errBuf.String())
-	}
+	require.Equal(t, 1, code)
+	require.Contains(t, strings.ToLower(errBuf.String()), "boom")
 }
 
 func TestExecuteBadFlag(t *testing.T) {
 	var errBuf bytes.Buffer
 	code := execute([]string{"--nope"}, ioDiscard(), &errBuf, func(tui.Model) error { return nil })
-	if code != 1 {
-		t.Fatalf("code = %d", code)
-	}
-	if !strings.Contains(strings.ToLower(errBuf.String()), "unknown flag") {
-		t.Fatalf("err = %q", errBuf.String())
-	}
+	require.Equal(t, 1, code)
+	require.Contains(t, strings.ToLower(errBuf.String()), "unknown flag")
 }
 
 func ioDiscard() *bytes.Buffer {

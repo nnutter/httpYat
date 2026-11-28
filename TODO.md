@@ -1,6 +1,7 @@
 # TODO
 
-httpYat is a TUI over [httpYac](https://httpyac.github.io/) `.http` files. The TUI lists requests; `httpyac send` executes them.
+httpYat is a TUI over [httpYac](https://httpyac.github.io/) `.http` files.
+The TUI lists requests; `httpyac send` executes them.
 
 ## Done
 

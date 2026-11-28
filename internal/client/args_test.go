@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestInputArgsNamedRequest(t *testing.T) {
@@ -22,9 +24,7 @@ func TestInputArgsNamedRequest(t *testing.T) {
 		"--var", "host=https://example.com",
 		"--var", "id=3",
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("args = %#v, want %#v", got, want)
-	}
+	require.Equal(t, want, got)
 }
 
 func TestInputArgsFilePrecedesVars(t *testing.T) {
@@ -34,22 +34,16 @@ func TestInputArgsFilePrecedesVars(t *testing.T) {
 	got := in.args(0)
 	file := slices.Index(got, "api.http")
 	flag := slices.Index(got, "--var")
-	if file < 0 || flag < 0 || file > flag {
-		t.Fatalf("file must precede --var: %#v", got)
-	}
+	require.GreaterOrEqual(t, file, 0)
+	require.GreaterOrEqual(t, flag, 0)
+	require.LessOrEqual(t, file, flag)
 }
 
 func TestInputArgsLineIsZeroBased(t *testing.T) {
 	in := Input{File: "a.http", Line: 1}
 	got := in.args(0)
-	if !slices.Contains(got, "-l") {
-		t.Fatalf("missing -l: %#v", got)
-	}
+	require.Contains(t, got, "-l")
 	i := slices.Index(got, "-l")
-	if got[i+1] != "0" {
-		t.Fatalf("line = %q, want 0", got[i+1])
-	}
-	if slices.Contains(got, "-n") {
-		t.Fatalf("unexpected -n: %#v", got)
-	}
+	require.Equal(t, "0", got[i+1])
+	require.NotContains(t, got, "-n")
 }

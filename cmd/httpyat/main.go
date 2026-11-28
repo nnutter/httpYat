@@ -14,7 +14,7 @@ import (
 	"github.com/nnutter/httpYat/internal/tui"
 )
 
-var version = "dev"
+var version = "dev" //nolint:unmodified // Builds can set this with -ldflags -X.
 
 type options struct {
 	bin     string

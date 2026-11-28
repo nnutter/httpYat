@@ -19,11 +19,6 @@ type resultMsg struct {
 	err    error
 }
 
-// Update implements tea.Model as a thin wrapper around apply.
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	return apply(m, msg)
-}
-
 func apply(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	m, cmd := dispatch(m, msg)
 	return fitViewport(m), cmd
@@ -76,12 +71,12 @@ func dispatch(m Model, msg tea.Msg) (Model, tea.Cmd) {
 // geometry as render. Clicks on the header, footer, or while editing
 // are ignored, as are non-left buttons.
 func clickPane(m Model, msg tea.MouseClickMsg) Model {
-	if m.editing || msg.Button != tea.MouseLeft {
+	if m.editing || !isLeftClick(msg) {
 		return m
 	}
 	headerH := lipgloss.Height(m.renderHeader())
 	bodyH := m.bodyHeight()
-	if msg.Y < headerH || msg.Y >= headerH+bodyH {
+	if !inBody(msg.Y, headerH, bodyH) {
 		return m
 	}
 	leftW, _, _ := panes(m)
@@ -95,6 +90,15 @@ func clickPane(m Model, msg tea.MouseClickMsg) Model {
 		m.focus = focusVars
 	}
 	return m
+}
+
+func isLeftClick(msg tea.MouseClickMsg) bool { return msg.Button == tea.MouseLeft }
+
+func inBody(row, header, body int) bool {
+	if row < header {
+		return false
+	}
+	return row < header+body
 }
 
 func resize(m Model, width, height int) Model {
@@ -122,6 +126,10 @@ func handleKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if !key.Matches(msg, m.keys.First) && !key.Matches(msg, m.keys.Last) {
 		m.pendingG = false
 	}
+	return handleCommandKey(m, msg)
+}
+
+func handleCommandKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -143,6 +151,13 @@ func handleKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			return send(m)
 		}
 		return startEdit(m)
+	default:
+		return handleNavigationKey(m, msg)
+	}
+}
+
+func handleNavigationKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch {
 	case key.Matches(msg, m.keys.Left):
 		m.focus = (m.focus + focusCount - 1) % focusCount
 		return m, nil
@@ -159,6 +174,13 @@ func handleKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Last):
 		m.pendingG = false
 		return goBottom(m), nil
+	default:
+		return handleScrollKey(m, msg)
+	}
+}
+
+func handleScrollKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch {
 	case key.Matches(msg, m.keys.PageDown):
 		return page(m, 1), nil
 	case key.Matches(msg, m.keys.PageUp):
