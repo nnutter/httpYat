@@ -4,21 +4,22 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLoadPathSingleFile(t *testing.T) {
 	docs, err := LoadPath(filepath.Join("testdata", "simple.http"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(docs) != 1 || len(docs[0].Requests) != 1 {
-		t.Fatalf("docs = %+v", docs)
-	}
+	require.NoError(t, err)
+	require.Len(t, docs, 1)
+	require.Len(t, docs[0].Requests, 1)
 }
 
 func TestLoadPathMissing(t *testing.T) {
-	if _, err := LoadPath(filepath.Join(t.TempDir(), "nope.http")); err == nil {
-		t.Fatal("expected error")
+	{
+		_, err := LoadPath(filepath.Join(t.TempDir(), "nope.http"))
+		require.Error(t, err)
 	}
 }
 
@@ -27,51 +28,43 @@ func TestLoadDirCollectsSortedHTTPAndRest(t *testing.T) {
 	writeHTTP(t, filepath.Join(dir, "b.http"), "GET https://example.com/b\n")
 	writeHTTP(t, filepath.Join(dir, "a.rest"), "GET https://example.com/a\n")
 	writeHTTP(t, filepath.Join(dir, "ignore.txt"), "GET https://example.com/skip\n")
-	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "sub"), 0o755))
 	writeHTTP(t, filepath.Join(dir, "sub", "nested.http"), "GET https://example.com/nested\n")
 
 	docs, err := LoadDir(dir)
-	if err != nil {
-		t.Fatal(err)
+	require.NoError(t, err)
+	require.Len(t, docs, 2)
+	{
+		got := filepath.Base(docs[0].Path)
+		assert.Equal(t, "a.rest", got)
 	}
-	if len(docs) != 2 {
-		t.Fatalf("docs = %d, want 2", len(docs))
-	}
-	if got := filepath.Base(docs[0].Path); got != "a.rest" {
-		t.Errorf("first = %q, want a.rest", got)
-	}
-	if got := filepath.Base(docs[1].Path); got != "b.http" {
-		t.Errorf("second = %q, want b.http", got)
+	{
+		got := filepath.Base(docs[1].Path)
+		assert.Equal(t, "b.http", got)
 	}
 
 	viaPath, err := LoadPath(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(viaPath) != 2 {
-		t.Fatalf("via path docs = %d", len(viaPath))
-	}
+	require.NoError(t, err)
+	require.Len(t, viaPath, 2)
 }
 
 func TestLoadDirEmpty(t *testing.T) {
-	if _, err := LoadDir(t.TempDir()); err == nil {
-		t.Fatal("expected error for empty dir")
+	{
+		_, err := LoadDir(t.TempDir())
+		require.Error(t, err)
 	}
 }
 
 func TestLoadDirParseError(t *testing.T) {
 	dir := t.TempDir()
 	writeHTTP(t, filepath.Join(dir, "bad.http"), "POST https://example.com/x\n\n< missing.json\n")
-	if _, err := LoadDir(dir); err == nil {
-		t.Fatal("expected parse error")
+	{
+		_, err := LoadDir(dir)
+		require.Error(t, err)
 	}
 }
 
 func writeHTTP(t *testing.T, path, src string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte(src), 0o600))
 }

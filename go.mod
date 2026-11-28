@@ -10,6 +10,7 @@ require (
 	github.com/charmbracelet/fang v1.0.0
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/spf13/cobra v1.9.1
+	github.com/stretchr/testify v1.12.1
 )
 
 require (

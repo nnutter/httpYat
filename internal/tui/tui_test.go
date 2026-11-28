@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -25,35 +28,22 @@ GET {{host}}/users
 POST {{host}}/users
 `, nil)
 	view := m.render()
-	if !strings.Contains(view, "httpYat") {
-		t.Fatalf("missing app title:\n%s", view)
-	}
-	if !strings.Contains(view, "List") || !strings.Contains(view, "Create") {
-		t.Fatalf("missing requests:\n%s", view)
-	}
-	if !strings.Contains(view, "host") {
-		t.Fatalf("missing variables:\n%s", view)
-	}
+	require.Contains(t, view, "httpYat")
+	require.Contains(t, view, "List")
+	require.Contains(t, view, "Create")
+	require.Contains(t, view, "host")
 }
 
 func TestNavigationAndFocus(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com/a\n###\nGET https://example.com/b\n", nil)
 	m, _ = apply(m, press("j"))
-	if m.selected != 1 {
-		t.Fatalf("selected = %d", m.selected)
-	}
+	require.Equal(t, 1, m.selected)
 	m, _ = apply(m, press("k"))
-	if m.selected != 0 {
-		t.Fatalf("selected = %d", m.selected)
-	}
+	require.Equal(t, 0, m.selected)
 	m, _ = apply(m, press("tab"))
-	if m.focus != focusVars {
-		t.Fatalf("focus = %d", m.focus)
-	}
+	require.Equal(t, focusVars, m.focus)
 	m, _ = apply(m, press("tab"))
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d", m.focus)
-	}
+	require.Equal(t, focusResponse, m.focus)
 }
 
 func TestEditVariableThenSend(t *testing.T) {
@@ -73,41 +63,23 @@ func TestEditVariableThenSend(t *testing.T) {
 	m, _ = apply(m, press("tab"))
 	m, _ = apply(m, press("j"))
 	m, cmd := apply(m, press("enter"))
-	if !m.editing {
-		t.Fatal("expected edit mode")
-	}
+	require.True(t, m.editing)
 	_ = cmd
 	m.input.SetValue("3")
 	m, _ = apply(m, press("enter"))
-	if m.editing {
-		t.Fatal("expected edit to commit")
-	}
-	if m.overlay["id"] != "3" {
-		t.Fatalf("overlay = %v", m.overlay)
-	}
+	require.False(t, m.editing)
+	require.Equal(t, "3", m.overlay["id"])
 
 	m.focus = focusRequests
 	m, cmd = apply(m, press("enter"))
 	m = applyMsgs(t, m, cmd)
-	if m.status != statusDone {
-		t.Fatalf("status = %d err=%v", m.status, m.err)
-	}
-	if got.File != "api.http" {
-		t.Errorf("file = %q", got.File)
-	}
-	if got.Name != "getItem" {
-		t.Errorf("name = %q", got.Name)
-	}
-	if got.Vars["id"] != "3" {
-		t.Errorf("vars = %v", got.Vars)
-	}
+	require.Equal(t, statusDone, m.status)
+	assert.Equal(t, "api.http", got.File)
+	assert.Equal(t, "getItem", got.Name)
+	assert.Equal(t, "3", got.Vars["id"])
 	view := m.render()
-	if !strings.Contains(view, "200") {
-		t.Fatalf("missing status:\n%s", view)
-	}
-	if !strings.Contains(view, `"ok"`) && !strings.Contains(view, "ok") {
-		t.Fatalf("missing body:\n%s", view)
-	}
+	require.Contains(t, view, "200")
+	require.Contains(t, view, "ok")
 }
 
 func TestSendErrorAndHeadersToggle(t *testing.T) {
@@ -125,17 +97,11 @@ func TestSendErrorAndHeadersToggle(t *testing.T) {
 	}))
 	m, cmd := apply(m, press("r"))
 	m = applyMsgs(t, m, cmd)
-	if m.result.StatusCode != http.StatusTeapot {
-		t.Fatalf("status = %d", m.result.StatusCode)
-	}
+	require.Equal(t, http.StatusTeapot, m.result.StatusCode)
 	m, _ = apply(m, press("H"))
-	if !m.showHeads {
-		t.Fatal("expected headers visible")
-	}
+	require.True(t, m.showHeads)
 	body := renderResult(m)
-	if !strings.Contains(body, "X-Trace") && !strings.Contains(strings.ToLower(body), "x-trace") {
-		t.Fatalf("headers missing: %q", body)
-	}
+	require.Contains(t, strings.ToLower(body), "x-trace")
 }
 
 func TestQuitAndEmptyDocument(t *testing.T) {
@@ -144,17 +110,11 @@ func TestQuitAndEmptyDocument(t *testing.T) {
 	}), time.Second)
 	m = resize(m, 100, 30)
 	view := m.render()
-	if !strings.Contains(view, "no requests") {
-		t.Fatalf("view = %s", view)
-	}
+	require.Contains(t, view, "no requests")
 	_, cmd := apply(m, press("q"))
-	if cmd == nil {
-		t.Fatal("expected quit cmd")
-	}
+	require.NotNil(t, cmd)
 	_, cmd = apply(m, press("enter"))
-	if cmd != nil {
-		t.Fatal("send with no requests should be a no-op")
-	}
+	require.Nil(t, cmd)
 }
 
 func TestCancelEdit(t *testing.T) {
@@ -163,37 +123,29 @@ func TestCancelEdit(t *testing.T) {
 	m, _ = apply(m, press("e"))
 	m.input.SetValue("99")
 	m, _ = apply(m, press("esc"))
-	if m.editing {
-		t.Fatal("still editing")
-	}
-	if m.overlay["id"] == "99" {
-		t.Fatal("cancel should not save")
-	}
+	require.False(t, m.editing)
+	require.NotEqual(t, "99", m.overlay["id"])
 }
 
 func TestHelpToggleAndStaleResultIgnored(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com\n", nil)
 	m, _ = apply(m, press("?"))
-	if !m.help.ShowAll {
-		t.Fatal("expected full help")
-	}
+	require.True(t, m.help.ShowAll)
 	m.seq = 2
 	m = applyResult(m, resultMsg{seq: 1, err: io.EOF})
-	if m.status == statusFailed {
-		t.Fatal("stale result should be ignored")
-	}
+	require.NotEqual(t, statusFailed, m.status)
 }
 
 func TestInitAndWindowSize(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com\n", nil)
-	if cmd := m.Init(); cmd != nil {
-		t.Fatal("init should be idle")
+	{
+		cmd := m.Init()
+		require.Nil(t, cmd)
 	}
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	got := next.(Model)
-	if got.width != 120 || got.height != 40 {
-		t.Fatalf("size = %dx%d", got.width, got.height)
-	}
+	require.Equal(t, 120, got.width)
+	require.Equal(t, 40, got.height)
 }
 
 func TestWorkspaceGroupsByFile(t *testing.T) {
@@ -204,12 +156,10 @@ func TestWorkspaceGroupsByFile(t *testing.T) {
 	view := m.render()
 	ia := indexOf(view, "a.http")
 	ib := indexOf(view, "b.http")
-	if ia < 0 || ib < 0 || ib < ia {
-		t.Fatalf("missing file headings in order:\n%s", view)
-	}
-	if len(m.entries) != 2 {
-		t.Fatalf("entries = %d, want 2", len(m.entries))
-	}
+	require.GreaterOrEqual(t, ia, 0)
+	require.GreaterOrEqual(t, ib, 0)
+	require.GreaterOrEqual(t, ib, ia)
+	require.Len(t, m.entries, 2)
 }
 
 func TestDuplicateNamesAcrossFilesSendCorrectFile(t *testing.T) {
@@ -228,15 +178,11 @@ func TestDuplicateNamesAcrossFilesSendCorrectFile(t *testing.T) {
 	m, _ = apply(m, press("j"))
 	m, cmd = apply(m, press("enter"))
 	_ = applyMsgs(t, m, cmd)
-	if len(got) != 2 {
-		t.Fatalf("sends = %d, want 2", len(got))
-	}
-	if got[0].File != "a.http" || got[0].Name != "dup" {
-		t.Errorf("first = %+v", got[0])
-	}
-	if got[1].File != "b.http" || got[1].Name != "dup" {
-		t.Errorf("second = %+v", got[1])
-	}
+	require.Len(t, got, 2)
+	assert.Equal(t, "a.http", got[0].File)
+	assert.Equal(t, "dup", got[0].Name)
+	assert.Equal(t, "b.http", got[1].File)
+	assert.Equal(t, "dup", got[1].Name)
 }
 
 func TestYankCopiesPrettyBodyWithoutColor(t *testing.T) {
@@ -256,30 +202,20 @@ func TestYankCopiesPrettyBodyWithoutColor(t *testing.T) {
 	}
 	m, _ = apply(m, press("y"))
 	want := client.Body(raw, "application/json", false)
-	if copied != want {
-		t.Fatalf("copied = %q, want %q", copied, want)
-	}
-	if strings.Contains(copied, "\x1b") {
-		t.Fatalf("copied text should be plain, got %q", copied)
-	}
-	if !strings.Contains(m.notice, "copied") {
-		t.Fatalf("notice = %q", m.notice)
-	}
-	if !strings.Contains(m.renderFooter(), "copy") {
-		t.Fatalf("legend missing copy hint: %q", m.renderFooter())
-	}
+	require.Equal(t, want, copied)
+	require.NotContains(t, copied, "\x1b")
+	require.Contains(t, m.notice, "copied")
+	require.Contains(t, m.renderFooter(), "copy")
 }
 
 func TestYankWithoutResult(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com\n", nil)
 	m.yank = func(string) error {
-		t.Fatal("clipboard should not be called")
+		require.FailNow(t, "clipboard should not be called")
 		return nil
 	}
 	m, _ = apply(m, press("y"))
-	if m.notice != "nothing to copy" {
-		t.Fatalf("notice = %q", m.notice)
-	}
+	require.Equal(t, "nothing to copy", m.notice)
 }
 
 func TestYankFailureKeepsResult(t *testing.T) {
@@ -288,12 +224,8 @@ func TestYankFailureKeepsResult(t *testing.T) {
 	m.result = client.Result{StatusCode: http.StatusOK, Body: []byte("hi")}
 	m.yank = func(string) error { return errors.New("no pbcopy") }
 	m, _ = apply(m, press("y"))
-	if !strings.Contains(m.notice, "copy failed") {
-		t.Fatalf("notice = %q", m.notice)
-	}
-	if m.status != statusDone {
-		t.Fatalf("status = %d, want done", m.status)
-	}
+	require.Contains(t, m.notice, "copy failed")
+	require.Equal(t, statusDone, m.status)
 }
 
 func TestFooterStaysVisibleAfterSend(t *testing.T) {
@@ -306,9 +238,7 @@ func TestFooterStaysVisibleAfterSend(t *testing.T) {
 	m = applyMsgs(t, m, cmd)
 	view := m.render()
 	assertFits(t, view, 24)
-	if !strings.Contains(view, "copy") {
-		t.Fatalf("legend missing copy hint:\n%s", view)
-	}
+	require.Contains(t, view, "copy")
 }
 
 func TestLongRequestListScrollsWithinPane(t *testing.T) {
@@ -322,17 +252,11 @@ func TestLongRequestListScrollsWithinPane(t *testing.T) {
 	for range 40 {
 		m, _ = apply(m, press("j"))
 	}
-	if m.selected != 29 {
-		t.Fatalf("selected = %d, want 29", m.selected)
-	}
+	require.Equal(t, 29, m.selected)
 	view := m.render()
 	assertFits(t, view, 24)
-	if !strings.Contains(view, "/29") {
-		t.Fatalf("selected row not visible:\n%s", view)
-	}
-	if strings.Contains(view, "/00") {
-		t.Fatalf("window should have scrolled past first row:\n%s", view)
-	}
+	require.Contains(t, view, "/29")
+	require.NotContains(t, view, "/00")
 }
 
 func TestManyVarsStayWithinPane(t *testing.T) {
@@ -350,15 +274,14 @@ func TestManyVarsStayWithinPane(t *testing.T) {
 	}
 	view := m.render()
 	assertFits(t, view, 24)
-	if !strings.Contains(view, "v24") {
-		t.Fatalf("cursor row not visible:\n%s", view)
-	}
+	require.Contains(t, view, "v24")
 }
 
 func assertFits(t *testing.T, view string, height int) {
 	t.Helper()
-	if h := lipgloss.Height(view); h > height {
-		t.Fatalf("view height %d exceeds %d:\n%s", h, height, view)
+	{
+		h := lipgloss.Height(view)
+		require.LessOrEqual(t, h, height)
 	}
 }
 
@@ -369,12 +292,8 @@ func TestResultFocusesResponse(t *testing.T) {
 	m.focus = focusRequests
 	m, cmd := apply(m, press("enter"))
 	m = applyMsgs(t, m, cmd)
-	if m.status != statusDone {
-		t.Fatalf("status = %d", m.status)
-	}
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d, want response", m.focus)
-	}
+	require.Equal(t, statusDone, m.status)
+	require.Equal(t, focusResponse, m.focus)
 }
 
 func TestFailedResultFocusesResponse(t *testing.T) {
@@ -384,12 +303,8 @@ func TestFailedResultFocusesResponse(t *testing.T) {
 	m.focus = focusRequests
 	m, cmd := apply(m, press("enter"))
 	m = applyMsgs(t, m, cmd)
-	if m.status != statusFailed {
-		t.Fatalf("status = %d", m.status)
-	}
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d, want response", m.focus)
-	}
+	require.Equal(t, statusFailed, m.status)
+	require.Equal(t, focusResponse, m.focus)
 }
 
 func TestStaleResultKeepsFocus(t *testing.T) {
@@ -397,48 +312,34 @@ func TestStaleResultKeepsFocus(t *testing.T) {
 	m.focus = focusRequests
 	m.seq = 2
 	m = applyResult(m, resultMsg{seq: 1, result: client.Result{StatusCode: http.StatusOK}})
-	if m.focus != focusRequests {
-		t.Fatalf("focus = %d, want requests", m.focus)
-	}
+	require.Equal(t, focusRequests, m.focus)
 }
 
 func TestFooterLegendContextualEditHint(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com\n", nil)
 	m.focus = focusRequests
-	if got := m.renderFooter(); !strings.Contains(got, "send") {
-		t.Fatalf("requests legend missing send hint: %q", got)
+	{
+		got := m.renderFooter()
+		require.Contains(t, got, "send")
 	}
 	m.focus = focusVars
 	got := m.renderFooter()
-	if !strings.Contains(got, "enter") || !strings.Contains(got, "edit") {
-		t.Fatalf("vars legend missing enter edit hint: %q", got)
-	}
-	if strings.Contains(got, "send") {
-		t.Fatalf("vars legend must not promise send on enter: %q", got)
-	}
+	require.Contains(t, got, "enter")
+	require.Contains(t, got, "edit")
+	require.NotContains(t, got, "send")
 }
 
 func TestPaneMovementWithHL(t *testing.T) {
 	m := newTestModel(t, "GET https://example.com\n", nil)
-	if m.focus != focusRequests {
-		t.Fatalf("focus = %d", m.focus)
-	}
+	require.Equal(t, focusRequests, m.focus)
 	m, _ = apply(m, press("l"))
-	if m.focus != focusVars {
-		t.Fatalf("focus = %d, want vars", m.focus)
-	}
+	require.Equal(t, focusVars, m.focus)
 	m, _ = apply(m, press("l"))
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d, want response", m.focus)
-	}
+	require.Equal(t, focusResponse, m.focus)
 	m, _ = apply(m, press("l"))
-	if m.focus != focusRequests {
-		t.Fatalf("focus = %d, want wrap to requests", m.focus)
-	}
+	require.Equal(t, focusRequests, m.focus)
 	m, _ = apply(m, press("h"))
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d, want wrap to response", m.focus)
-	}
+	require.Equal(t, focusResponse, m.focus)
 }
 
 func longListModel(t *testing.T, n int) Model {
@@ -454,27 +355,17 @@ func longListModel(t *testing.T, n int) Model {
 func TestFirstLastRequests(t *testing.T) {
 	m := longListModel(t, 30)
 	m, _ = apply(m, press("G"))
-	if m.selected != 29 {
-		t.Fatalf("selected = %d, want 29", m.selected)
-	}
+	require.Equal(t, 29, m.selected)
 	view := m.render()
 	assertFits(t, view, 24)
-	if !strings.Contains(view, "/29") {
-		t.Fatalf("last row not visible:\n%s", view)
-	}
+	require.Contains(t, view, "/29")
 	m, _ = apply(m, press("g"))
-	if m.selected != 29 {
-		t.Fatalf("single g must not move: selected = %d", m.selected)
-	}
+	require.Equal(t, 29, m.selected)
 	m, _ = apply(m, press("g"))
-	if m.selected != 0 {
-		t.Fatalf("selected = %d, want 0", m.selected)
-	}
+	require.Equal(t, 0, m.selected)
 	view = m.render()
 	assertFits(t, view, 24)
-	if !strings.Contains(view, "/00") {
-		t.Fatalf("first row not visible:\n%s", view)
-	}
+	require.Contains(t, view, "/00")
 }
 
 func TestFirstLastResponse(t *testing.T) {
@@ -485,28 +376,20 @@ func TestFirstLastResponse(t *testing.T) {
 	m = resize(m, 120, 24)
 	m.focus = focusResponse
 	m, _ = apply(m, press("G"))
-	if !m.viewport.AtBottom() {
-		t.Fatal("expected viewport at bottom")
-	}
+	require.True(t, m.viewport.AtBottom())
 	m, _ = apply(m, press("g"))
 	m, _ = apply(m, press("g"))
-	if !m.viewport.AtTop() {
-		t.Fatal("expected viewport at top")
-	}
+	require.True(t, m.viewport.AtTop())
 }
 
 func TestPagingRequests(t *testing.T) {
 	m := longListModel(t, 30)
 	rows := listRows(requestHeight(m.bodyHeight(), m.varsHeight(m.bodyHeight())))
 	m, _ = apply(m, press("ctrl+f"))
-	if m.selected != rows {
-		t.Fatalf("selected = %d, want %d", m.selected, rows)
-	}
+	require.Equal(t, rows, m.selected)
 	assertFits(t, m.render(), 24)
 	m, _ = apply(m, press("ctrl+b"))
-	if m.selected != 0 {
-		t.Fatalf("selected = %d, want 0", m.selected)
-	}
+	require.Equal(t, 0, m.selected)
 }
 
 func TestPagingResponse(t *testing.T) {
@@ -522,18 +405,14 @@ func TestPagingResponse(t *testing.T) {
 			break
 		}
 	}
-	if !m.viewport.AtBottom() {
-		t.Fatal("expected viewport at bottom after paging down")
-	}
+	require.True(t, m.viewport.AtBottom())
 	for range 10 {
 		m, _ = apply(m, press("ctrl+b"))
 		if m.viewport.AtTop() {
 			break
 		}
 	}
-	if !m.viewport.AtTop() {
-		t.Fatal("expected viewport at top after paging up")
-	}
+	require.True(t, m.viewport.AtTop())
 	assertFits(t, m.render(), 24)
 }
 
@@ -545,17 +424,11 @@ func TestClickSelectsPane(t *testing.T) {
 	m := newTestModel(t, "@id = 1\nGET https://example.com/{{id}}\n", nil)
 	m.focus = focusRequests
 	m, _ = apply(m, click(60, 10))
-	if m.focus != focusResponse {
-		t.Fatalf("focus = %d, want response", m.focus)
-	}
+	require.Equal(t, focusResponse, m.focus)
 	m, _ = apply(m, click(5, 33))
-	if m.focus != focusVars {
-		t.Fatalf("focus = %d, want vars", m.focus)
-	}
+	require.Equal(t, focusVars, m.focus)
 	m, _ = apply(m, click(5, 5))
-	if m.focus != focusRequests {
-		t.Fatalf("focus = %d, want requests", m.focus)
-	}
+	require.Equal(t, focusRequests, m.focus)
 }
 
 func TestClickIgnoresChromeAndRightButton(t *testing.T) {
@@ -564,22 +437,17 @@ func TestClickIgnoresChromeAndRightButton(t *testing.T) {
 	m, _ = apply(m, click(5, 0))
 	m, _ = apply(m, click(5, 35))
 	m, _ = apply(m, tea.MouseClickMsg{X: 60, Y: 10, Button: tea.MouseRight})
-	if m.focus != focusRequests {
-		t.Fatalf("focus = %d, want unchanged requests", m.focus)
-	}
+	require.Equal(t, focusRequests, m.focus)
 }
 
 func TestClickIgnoredWhileEditing(t *testing.T) {
 	m := newTestModel(t, "@id = 1\nGET https://example.com/{{id}}\n", nil)
 	m, _ = apply(m, press("tab"))
 	m, _ = apply(m, press("e"))
-	if !m.editing {
-		t.Fatal("expected edit mode")
-	}
+	require.True(t, m.editing)
 	m, _ = apply(m, click(60, 10))
-	if m.focus != focusVars || !m.editing {
-		t.Fatalf("focus = %d editing = %v, want vars edit intact", m.focus, m.editing)
-	}
+	require.Equal(t, focusVars, m.focus)
+	require.True(t, m.editing)
 }
 
 func TestGotoBottomReachesFinalLine(t *testing.T) {
@@ -594,17 +462,13 @@ func TestGotoBottomReachesFinalLine(t *testing.T) {
 	m, _ = apply(m, press("G"))
 	view := m.render()
 	assertFits(t, view, 50)
-	if !strings.Contains(view, "line 59") {
-		t.Fatalf("bottom line not reachable:\n%s", view)
-	}
+	require.Contains(t, view, "line 59")
 }
 
 func mustDoc(t *testing.T, src, path string) httpfile.Document {
 	t.Helper()
 	doc, err := httpfile.Parse(src, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	doc.Path = path
 	return doc
 }
@@ -621,9 +485,7 @@ func indexOf(s, sub string) int {
 func newTestModel(t *testing.T, src string, sender client.Sender) Model {
 	t.Helper()
 	doc, err := httpfile.Parse(src, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if sender == nil {
 		sender = client.SendFunc(func(context.Context, client.Input) (client.Result, error) {
 			return client.Result{}, errors.New("unexpected send")
@@ -661,9 +523,7 @@ func applyMsgs(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for _, msg := range flatten(cmd) {
-		if time.Now().After(deadline) {
-			t.Fatal("timeout applying commands")
-		}
+		require.LessOrEqual(t, time.Now(), deadline)
 		var next tea.Cmd
 		m, next = apply(m, msg)
 		_ = next
