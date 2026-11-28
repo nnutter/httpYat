@@ -19,11 +19,6 @@ type resultMsg struct {
 	err    error
 }
 
-// Update implements tea.Model as a thin wrapper around apply.
-func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	return apply(m, msg)
-}
-
 func apply(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	m, cmd := dispatch(m, msg)
 	return fitViewport(m), cmd

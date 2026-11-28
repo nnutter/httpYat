@@ -22,6 +22,20 @@ type Request struct {
 	explicitName bool
 }
 
+// DisplayName returns the label shown in the request list.
+func (r Request) DisplayName() string {
+	if r.Name != "" {
+		return r.Name
+	}
+	if r.Method == "" {
+		return r.URL
+	}
+	if r.URL == "" {
+		return r.Method
+	}
+	return r.Method + " " + r.URL
+}
+
 // MetaName is the # @name value, used with httpyac send -n.
 func (r Request) MetaName() string {
 	if r.explicitName {
@@ -50,18 +64,4 @@ type Prepared struct {
 	URL     string
 	Headers []Header
 	Body    string
-}
-
-// DisplayName returns the label shown in the request list.
-func (r Request) DisplayName() string {
-	if r.Name != "" {
-		return r.Name
-	}
-	if r.Method == "" {
-		return r.URL
-	}
-	if r.URL == "" {
-		return r.Method
-	}
-	return r.Method + " " + r.URL
 }
