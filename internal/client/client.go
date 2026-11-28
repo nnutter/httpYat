@@ -85,7 +85,7 @@ func (r *Runner) Send(ctx context.Context, in Input) (Result, error) {
 	if in.File == "" {
 		return Result{}, errors.New("missing .http file path")
 	}
-	if in.Name == "" && in.Line <= 0 {
+	if in.Name == "" && !hasRequestLine(in.Line) {
 		return Result{}, errors.New("missing request name or line")
 	}
 
@@ -118,11 +118,15 @@ func (r *Runner) Send(ctx context.Context, in Input) (Result, error) {
 
 // Timeout is the default CLI connection timeout.
 func (r *Runner) Timeout() time.Duration {
-	if r == nil || r.timeout <= 0 {
+	if r == nil || !hasTimeout(r.timeout) {
 		return 30 * time.Second
 	}
 	return r.timeout
 }
+
+func hasRequestLine(line int) bool { return line > 0 }
+
+func hasTimeout(timeout time.Duration) bool { return timeout > 0 }
 
 // New returns a Sender that runs httpyac.
 func New(opts Options) *Runner {

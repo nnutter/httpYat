@@ -13,7 +13,6 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-
 	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 
@@ -126,11 +125,14 @@ func (m Model) headerPath() string {
 			return fmt.Sprintf("%d files", len(m.docs))
 		}
 	}
-	if dir == "" || dir == "." {
+	switch dir {
+	case "", ".":
 		return fmt.Sprintf("%d files", len(m.docs))
 	}
 	return dir
 }
+
+func (m Model) isVariableCursor(i int) bool { return i == m.varCursor }
 
 func (m Model) paneStyle(f focus) lipgloss.Style {
 	if m.focus == f {
@@ -189,7 +191,7 @@ func (m Model) renderRequests(width, height int) string {
 	lastDoc := -1
 	for i := start; i < end; i++ {
 		e := m.entries[i]
-		if grouped && e.doc != lastDoc {
+		if startsGroup(grouped, e.doc, lastDoc) {
 			lastDoc = e.doc
 			b.WriteString(m.styles.muted.Render(displayFile(m.docs[e.doc].Path)))
 			b.WriteByte('\n')
@@ -205,7 +207,7 @@ func (m Model) renderRequests(width, height int) string {
 			name = after
 		}
 		line := cursor + method + " " + name
-		if i == m.selected && m.focus == focusRequests {
+		if i == m.selected && m.requestsFocused() {
 			line = m.styles.cursor.Render(ansi.Truncate(stripForWidth(line), width-6, "…"))
 		} else {
 			line = ansi.Truncate(line, width-6, "…")
@@ -257,7 +259,7 @@ func (m Model) renderVars(width, height int) string {
 			cursor = m.styles.cursor.Render("> ")
 		}
 		value := v.Value
-		if m.editing && k == m.varCursor {
+		if m.editing && m.isVariableCursor(k) {
 			value = m.input.View()
 		} else if value == "" {
 			value = m.styles.muted.Render("unset")
@@ -269,8 +271,10 @@ func (m Model) renderVars(width, height int) string {
 	return style.Render(strings.TrimRight(b.String(), "\n"))
 }
 
+func (m Model) requestsFocused() bool { return m.focus == focusRequests }
+
 func (m Model) selectedEntry() (httpfile.Document, httpfile.Request, bool) {
-	if m.selected < 0 || m.selected >= len(m.entries) {
+	if !isRowIndex(m.selected, len(m.entries)) {
 		return httpfile.Document{}, httpfile.Request{}, false
 	}
 	e := m.entries[m.selected]
@@ -279,7 +283,7 @@ func (m Model) selectedEntry() (httpfile.Document, httpfile.Request, bool) {
 
 func (m Model) statusLine() string {
 	st := m.styles.statusOK
-	if m.result.StatusCode >= 400 || m.result.StatusCode == 0 {
+	if !hasSuccessfulStatus(m.result.StatusCode) {
 		st = m.styles.statusFail
 	}
 	parts := []string{
@@ -320,6 +324,13 @@ func (m Model) withOverlay(name, value string) Model {
 	next[name] = value
 	m.overlay = next
 	return m
+}
+
+func hasSuccessfulStatus(code int) bool {
+	if code == 0 {
+		return false
+	}
+	return code < 400
 }
 
 // New constructs a TUI model for a parsed document.

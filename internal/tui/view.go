@@ -47,7 +47,8 @@ func (f focusHelp) ShortHelp() []key.Binding {
 func responseViewportHeight(bodyH int, st status) int {
 	const chrome = 3 // pane border (2) + title (1)
 	extra := 0
-	if st == statusDone || st == statusFailed || st == statusLoading {
+	switch st {
+	case statusDone, statusFailed, statusLoading:
 		extra = 1 // status, spinner, or error line
 	}
 	return max(bodyH-chrome-extra, 1)
@@ -59,10 +60,31 @@ func listRows(height int) int {
 	return max(height-3, 1)
 }
 
+func hasWindowRows(n, capacity int) bool {
+	if n == 0 {
+		return false
+	}
+	return capacity > 0
+}
+
+func startsGroup(grouped bool, doc, previous int) bool {
+	if !grouped {
+		return false
+	}
+	return doc != previous
+}
+
+func isRowIndex(index, n int) bool {
+	if index < 0 {
+		return false
+	}
+	return index < n
+}
+
 // windowRange returns the [start, end) slice of n rows fitting cap
 // lines starting from offset.
 func windowRange(n, offset, cap int) (int, int) {
-	if n == 0 || cap <= 0 {
+	if !hasWindowRows(n, cap) {
 		return 0, 0
 	}
 	start := min(max(offset, 0), n-1)
@@ -73,7 +95,7 @@ func windowRange(n, offset, cap int) (int, int) {
 // counting one line per request plus a heading per file group.
 func windowEntries(entries []entry, grouped bool, offset, cap int) (int, int) {
 	n := len(entries)
-	if n == 0 || cap <= 0 {
+	if !hasWindowRows(n, cap) {
 		return 0, 0
 	}
 	start := min(max(offset, 0), n-1)
@@ -86,7 +108,7 @@ func windowEntries(entries []entry, grouped bool, offset, cap int) (int, int) {
 	end := start
 	for end < n {
 		need := 1
-		if grouped && entries[end].doc != lastDoc {
+		if startsGroup(grouped, entries[end].doc, lastDoc) {
 			need = 2 // new group heading + request
 		}
 		if used+need > cap {

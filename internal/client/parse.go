@@ -110,35 +110,41 @@ func asHeader(src map[string]any) http.Header {
 }
 
 func bodyBytes(v any) []byte {
-	switch t := v.(type) {
+	switch body := v.(type) {
 	case nil:
 		return make([]byte, 0)
 	case string:
-		return []byte(t)
+		return []byte(body)
 	case map[string]any:
-		if typ, _ := t["type"].(string); typ == "Buffer" {
-			if data, ok := t["data"].([]any); ok {
-				out := make([]byte, 0, len(data))
-				for _, n := range data {
-					f, ok := n.(float64)
-					if !ok {
-						continue
-					}
-					out = append(out, byte(f))
-				}
-				return out
-			}
+		if data, ok := bufferBytes(body); ok {
+			return data
 		}
-		b, err := json.Marshal(t)
-		if err != nil {
-			return fmt.Appendf(nil, "%v", t)
-		}
-		return b
-	default:
-		b, err := json.Marshal(t)
-		if err != nil {
-			return fmt.Appendf(nil, "%v", t)
-		}
-		return b
 	}
+
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Appendf(nil, "%v", v)
+	}
+
+	return data
+}
+
+func bufferBytes(body map[string]any) ([]byte, bool) {
+	if typ, _ := body["type"].(string); typ != "Buffer" {
+		return nil, false
+	}
+
+	numbers, ok := body["data"].([]any)
+	if !ok {
+		return nil, false
+	}
+
+	out := make([]byte, 0, len(numbers))
+	for _, number := range numbers {
+		if value, ok := number.(float64); ok {
+			out = append(out, byte(value))
+		}
+	}
+
+	return out, true
 }

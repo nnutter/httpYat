@@ -149,7 +149,10 @@ func unique(names []string) []string {
 	seen := make(map[string]bool, len(names))
 	out := make([]string, 0, len(names))
 	for _, name := range names {
-		if name == "" || seen[name] {
+		if name == "" {
+			continue
+		}
+		if seen[name] {
 			continue
 		}
 		seen[name] = true

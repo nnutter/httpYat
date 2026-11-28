@@ -107,7 +107,7 @@ type rawRegion struct {
 
 func splitRegions(lines []srcLine) []rawRegion {
 	var regions []rawRegion
-	current := rawRegion{}
+	var current rawRegion
 	started := false
 	for _, line := range lines {
 		if !isSeparator(line.Text) {
@@ -115,13 +115,13 @@ func splitRegions(lines []srcLine) []rawRegion {
 			started = true
 			continue
 		}
-		if started || len(current.lines) > 0 || current.title != "" {
+		if started {
 			regions = append(regions, current)
 		}
 		current = rawRegion{title: separatorTitle(line.Text)}
 		started = true
 	}
-	if started || len(current.lines) > 0 || current.title != "" {
+	if started {
 		regions = append(regions, current)
 	}
 	return regions
@@ -131,62 +131,13 @@ func parseRegion(title string, lines []srcLine, dir string) (Request, error) {
 	req := Request{Name: strings.TrimSpace(title)}
 	state := statePreamble
 	body := make([]srcLine, 0)
-	sawRequest := false
 
 	for _, line := range lines {
 		trim := strings.TrimSpace(line.Text)
-		if isBlank(trim) {
-			if inHeadersOrRequest(state) {
-				state = stateBody
-			}
-			if state == stateBody {
-				body = append(body, line)
-			}
-			continue
-		}
-		if sawRequest && isStoredResponse(trim) {
+		if state != statePreamble && endsRequest(trim) {
 			break
 		}
-		if sawRequest && isScript(trim) {
-			break
-		}
-		switch state {
-		case statePreamble:
-			if handlePreamble(&req, line, trim) {
-				continue
-			}
-			method, url, version, ok := parseRequestLine(trim)
-			if !ok {
-				continue
-			}
-			req.Method = method
-			req.URL = url
-			req.Version = version
-			req.Line = line.Number
-			state = stateRequest
-			sawRequest = true
-		case stateRequest:
-			if isURLContinuation(line.Text) {
-				req.URL += strings.TrimSpace(line.Text)
-				continue
-			}
-			if name, value, ok := parseHeader(trim); ok {
-				req.Headers = append(req.Headers, Header{Name: name, Value: value})
-				state = stateHeaders
-				continue
-			}
-			state = stateBody
-			body = append(body, line)
-		case stateHeaders:
-			if name, value, ok := parseHeader(trim); ok {
-				req.Headers = append(req.Headers, Header{Name: name, Value: value})
-				continue
-			}
-			state = stateBody
-			body = append(body, line)
-		case stateBody:
-			body = append(body, line)
-		}
+		state = readRegionLine(&req, &body, state, line, trim)
 	}
 
 	expanded, err := expandBody(joinBody(body), dir)
@@ -198,6 +149,54 @@ func parseRegion(title string, lines []srcLine, dir string) (Request, error) {
 		req.Name = req.DisplayName()
 	}
 	return req, nil
+}
+
+func endsRequest(trim string) bool {
+	return isStoredResponse(trim) || isScript(trim)
+}
+
+func readRegionLine(req *Request, body *[]srcLine, state int, line srcLine, trim string) int {
+	if isBlank(trim) {
+		if inHeadersOrRequest(state) {
+			state = stateBody
+		}
+		if state == stateBody {
+			*body = append(*body, line)
+		}
+		return state
+	}
+	switch state {
+	case statePreamble:
+		return readRequestStart(req, line, trim)
+	case stateRequest:
+		if isURLContinuation(line.Text) {
+			req.URL += trim
+			return stateRequest
+		}
+		fallthrough
+	case stateHeaders:
+		if name, value, ok := parseHeader(trim); ok {
+			req.Headers = append(req.Headers, Header{Name: name, Value: value})
+			return stateHeaders
+		}
+	}
+	*body = append(*body, line)
+	return stateBody
+}
+
+func readRequestStart(req *Request, line srcLine, trim string) int {
+	if handlePreamble(req, line, trim) {
+		return statePreamble
+	}
+	method, url, version, ok := parseRequestLine(trim)
+	if !ok {
+		return statePreamble
+	}
+	req.Method = method
+	req.URL = url
+	req.Version = version
+	req.Line = line.Number
+	return stateRequest
 }
 
 func handlePreamble(req *Request, line srcLine, trim string) bool {
@@ -233,11 +232,16 @@ func applyMetadata(req *Request, key, value string) {
 }
 
 func inHeadersOrRequest(state int) bool {
-	return state == stateHeaders || state == stateRequest
+	switch state {
+	case stateHeaders, stateRequest:
+		return true
+	default:
+		return false
+	}
 }
 
 func hasRequest(req Request) bool {
-	return req.Method != "" || req.URL != ""
+	return !isBlank(req.Method) || !isBlank(req.URL)
 }
 
 func isBlank(s string) bool {
@@ -391,7 +395,15 @@ func isURLContinuation(line string) bool {
 }
 
 func isIndented(line string) bool {
-	return line != "" && (line[0] == ' ' || line[0] == '\t')
+	if line == "" {
+		return false
+	}
+	switch line[0] {
+	case ' ', '\t':
+		return true
+	default:
+		return false
+	}
 }
 
 func hasContinuationPrefix(trim string) bool {

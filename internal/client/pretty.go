@@ -45,7 +45,12 @@ func contentTypeJSON(contentType string) bool {
 
 func jsonValue(raw []byte) bool {
 	kind := jsontext.Value(bytes.TrimSpace(raw)).Kind()
-	return kind == '{' || kind == '['
+	switch kind {
+	case '{', '[':
+		return true
+	default:
+		return false
+	}
 }
 
 func colorizeJSON(s string) string {
@@ -100,7 +105,7 @@ func followedByColon(s string, i int) bool {
 	for i < len(s) && isSpace(s[i]) {
 		i++
 	}
-	return i < len(s) && s[i] == ':'
+	return hasByte(s, i, ':')
 }
 
 func isNumberStart(s string, i int) bool {
@@ -115,25 +120,32 @@ func readNumber(s string, i int) (string, int) {
 	if s[j] == '-' {
 		j++
 	}
-	for j < len(s) && isDigit(s[j]) {
-		j++
+	j = skipDigits(s, j)
+	if hasByte(s, j, '.') {
+		j = skipDigits(s, j+1)
 	}
-	if j < len(s) && s[j] == '.' {
+	if hasByte(s, j, 'e') || hasByte(s, j, 'E') {
 		j++
-		for j < len(s) && isDigit(s[j]) {
+		if hasByte(s, j, '+') || hasByte(s, j, '-') {
 			j++
 		}
-	}
-	if j < len(s) && (s[j] == 'e' || s[j] == 'E') {
-		j++
-		if j < len(s) && (s[j] == '+' || s[j] == '-') {
-			j++
-		}
-		for j < len(s) && isDigit(s[j]) {
-			j++
-		}
+		j = skipDigits(s, j)
 	}
 	return s[i:j], j
+}
+
+func hasByte(s string, i int, b byte) bool {
+	if i >= len(s) {
+		return false
+	}
+	return s[i] == b
+}
+
+func skipDigits(s string, i int) int {
+	for i < len(s) && isDigit(s[i]) {
+		i++
+	}
+	return i
 }
 
 func hasLiteralPrefix(s string, i int, lit string) bool {
@@ -159,13 +171,21 @@ func readLiteral(s string, i int) (string, int) {
 }
 
 func isDigit(b byte) bool {
-	return b >= '0' && b <= '9'
+	if b < '0' {
+		return false
+	}
+	return b <= '9'
 }
 
 func isSpace(b byte) bool {
-	return b == ' ' || b == '\n' || b == '\t' || b == '\r'
+	switch b {
+	case ' ', '\n', '\t', '\r':
+		return true
+	default:
+		return false
+	}
 }
 
 func isIdentRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
